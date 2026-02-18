@@ -1,6 +1,6 @@
 """
 ========================================================
-  GOOD PERFORMANCE TIME APP
+  NEXTGEN PATH FINDER
   AI 2002 - Assignment 1 | Q7 | Spring 2026
   Developer : Ahmed Shakeel
   Algorithms : BFS, DFS, UCS, DLS, IDDFS, Bidirectional
@@ -8,66 +8,52 @@
 """
 
 import tkinter as tk
-from tkinter import ttk, messagebox
+from tkinter import messagebox
 import time
 import heapq
 import random
-import math
 
 # ─────────────────────────────────────────────────────────
 #  CONFIGURATION
 # ─────────────────────────────────────────────────────────
-GRID_SIZE   = 12          # grid is GRID_SIZE x GRID_SIZE
-CELL        = 48          # pixels per cell
-ANIM_DELAY  = 0.04        # seconds between animation steps
-DLS_LIMIT   = 8           # depth limit for DLS
-DYN_PROB    = 0.04        # probability of dynamic obstacle per step
+GRID_SIZE   = 12          
+CELL        = 50          
+ANIM_DELAY  = 0.05        
+DLS_LIMIT   = 8           
 
-# ── COLOUR PALETTE (Dark Tech Theme) ─────────────────────
-BG_DARK     = "#0A0E1A"   # main background
-BG_PANEL    = "#0F1525"   # side panel
-BG_CELL     = "#111827"   # empty cell
-BORDER_CLR  = "#1E2D45"   # cell border
+# ── COLOUR PALETTE ─────────────────────
+BG_MAIN     = "#0B1120"   
+BG_PANEL    = "#141B2D"   
+BG_CELL     = "#1A2332"   
+BORDER      = "#2A3447"   
 
-CLR_WALL    = "#1C2A3A"   # static wall  (dark navy)
-CLR_DYN     = "#7C3A00"   # dynamic wall (dark orange)
-CLR_START   = "#065F46"   # start        (deep teal)
-CLR_TARGET  = "#7F1D1D"   # target       (deep crimson)
-CLR_FRONT   = "#1D4ED8"   # frontier     (electric blue)
-CLR_EXPLORE = "#4C1D95"   # explored     (deep violet)
-CLR_PATH    = "#854D0E"   # path         (amber)
+CLR_WALL    = "#E63946"   # Red walls
+CLR_START   = "#06FFA5"   # Bright green start
+CLR_TARGET  = "#FFBE0B"   # Yellow target
+CLR_FRONT   = "#3A86FF"   # Blue frontier (in queue/stack)
+CLR_EXPLORE = "#8338EC"   # Purple explored (visited)
+CLR_PATH    = "#FB5607"   # Orange final path
 
-TXT_START   = "#34D399"   # start label
-TXT_TARGET  = "#F87171"   # target label
-TXT_FRONT   = "#93C5FD"
-TXT_EXPLORE = "#C4B5FD"
-TXT_PATH    = "#FCD34D"
-TXT_WALL    = "#334155"
-TXT_EMPTY   = "#1E293B"
+TXT_LIGHT   = "#E8F0F2"
+TXT_DIM     = "#6C7A89"
+ACCENT      = "#06FFA5"
 
-ACCENT      = "#38BDF8"   # sky blue accent
-ACCENT2     = "#818CF8"   # indigo accent
-SUCCESS     = "#22C55E"
-WARNING     = "#F59E0B"
-DANGER      = "#EF4444"
-
-FONT_MONO   = ("Consolas", 10, "bold")
-FONT_LABEL  = ("Consolas", 11, "bold")
-FONT_TITLE  = ("Consolas", 14, "bold")
-FONT_SMALL  = ("Consolas",  9)
+FONT_TITLE  = ("Arial", 16, "bold")
+FONT_NORMAL = ("Arial", 10, "bold")
+FONT_SMALL  = ("Arial", 9)
 
 # ─────────────────────────────────────────────────────────
-#  MOVEMENT DIRECTIONS (8-directional)
+#  MOVEMENT DIRECTIONS (Assignment Requirement)
+#  EXACT ORDER: Up, Right, Bottom, Bottom-Right, Left, Top-Left
+#  NOTE: Only 6 directions - NO Top-Right or Bottom-Left
 # ─────────────────────────────────────────────────────────
 MOVES = [
-    (-1,  0),   # Up
-    ( 0,  1),   # Right
-    ( 1,  0),   # Down
-    ( 1,  1),   # Down-Right
-    ( 0, -1),   # Left
-    (-1, -1),   # Top-Left
-    (-1,  1),   # Top-Right
-    ( 1, -1),   # Down-Left
+    (-1,  0),   # 1. Up
+    ( 0,  1),   # 2. Right  
+    ( 1,  0),   # 3. Bottom
+    ( 1,  1),   # 4. Bottom-Right (Main Diagonal)
+    ( 0, -1),   # 5. Left
+    (-1, -1),   # 6. Top-Left (Main Diagonal)
 ]
 
 
@@ -75,17 +61,16 @@ MOVES = [
 #  NODE CLASS
 # ─────────────────────────────────────────────────────────
 class Node:
-    def __init__(self, r, c, parent=None, cost=0, depth=0):
-        self.r      = r
-        self.c      = c
+    def __init__(self, row, col, parent=None, cost=0, depth=0):
+        self.row    = row
+        self.col    = col
         self.parent = parent
         self.cost   = cost
         self.depth  = depth
 
     def pos(self):
-        return (self.r, self.c)
+        return (self.row, self.col)
 
-    # needed so heapq can compare nodes when costs are equal
     def __lt__(self, other):
         return self.cost < other.cost
 
@@ -93,557 +78,571 @@ class Node:
 # ─────────────────────────────────────────────────────────
 #  MAIN APPLICATION
 # ─────────────────────────────────────────────────────────
-class PathfinderApp:
+class PathfinderGUI:
     def __init__(self, root):
         self.root = root
-        self.root.title("GOOD PERFORMANCE TIME APP")
-        self.root.configure(bg=BG_DARK)
+        self.root.title("NEXTGEN Path Finder")
+        self.root.configure(bg=BG_MAIN)
         self.root.resizable(False, False)
 
-        # State
-        self.grid_data  = [[0]*GRID_SIZE for _ in range(GRID_SIZE)]
-        self.rects      = {}
-        self.labels     = {}
-        self.start_pos  = None
-        self.target_pos = None
-        self.running    = False
-        self.mode       = "Wall"
-        self.step_count = 0
-        self.dyn_count  = 0
+        # Grid state
+        self.grid = [[0]*GRID_SIZE for _ in range(GRID_SIZE)]
+        self.cells = {}
+        self.labels = {}
+        self.start = None
+        self.target = None
+        self.running = False
+        self.mode = "Wall"
+        self.explored_count = 0
 
-        self._build_ui()
+        self._setup_ui()
         self._draw_grid()
-        self._place_defaults()
+        self._set_defaults()
 
     # ══════════════════════════════════════════════════════
-    #  UI BUILDING
+    #  UI SETUP
     # ══════════════════════════════════════════════════════
-    def _build_ui(self):
-        # ── TOP TITLE BAR ─────────────────────────────────
-        title_bar = tk.Frame(self.root, bg=BG_DARK, pady=8)
-        title_bar.pack(fill=tk.X)
-        tk.Label(title_bar, text="◈  GOOD PERFORMANCE TIME APP  ◈",
-                 font=("Consolas", 15, "bold"), fg=ACCENT,
-                 bg=BG_DARK).pack()
-        tk.Label(title_bar, text="AI 2002 · Assignment 1 · Ahmed Shakeel",
-                 font=FONT_SMALL, fg="#475569", bg=BG_DARK).pack()
+    def _setup_ui(self):
+        # Header
+        header = tk.Frame(self.root, bg=BG_MAIN, pady=10)
+        header.pack(fill=tk.X)
+        tk.Label(header, text="◆  NEXTGEN PATH FINDER  ◆",
+                 font=FONT_TITLE, fg=ACCENT, bg=BG_MAIN).pack()
+        tk.Label(header, text="AI 2002 · Uninformed Search Visualization · Ahmed Shakeel",
+                 font=FONT_SMALL, fg=TXT_DIM, bg=BG_MAIN).pack()
 
-        tk.Frame(self.root, height=1, bg=BORDER_CLR).pack(fill=tk.X)
+        tk.Frame(self.root, height=2, bg=BORDER).pack(fill=tk.X)
 
-        # ── MAIN BODY ─────────────────────────────────────
-        body = tk.Frame(self.root, bg=BG_DARK)
-        body.pack(fill=tk.BOTH, padx=10, pady=10)
+        # Main container
+        container = tk.Frame(self.root, bg=BG_MAIN)
+        container.pack(padx=15, pady=15)
 
         # Canvas
-        canvas_frame = tk.Frame(body, bg=BORDER_CLR, padx=2, pady=2)
+        canvas_frame = tk.Frame(container, bg=BORDER, padx=2, pady=2)
         canvas_frame.pack(side=tk.LEFT)
         self.canvas = tk.Canvas(canvas_frame,
                                 width=GRID_SIZE*CELL,
                                 height=GRID_SIZE*CELL,
-                                bg=BG_DARK, highlightthickness=0)
+                                bg=BG_MAIN, highlightthickness=0)
         self.canvas.pack()
-        self.canvas.bind("<Button-1>",   self._on_click)
-        self.canvas.bind("<B1-Motion>",  self._on_drag)
-        self.canvas.bind("<Button-3>",   self._on_rclick)
-        self.canvas.bind("<B3-Motion>",  self._on_rdrag)
+        self.canvas.bind("<Button-1>", self._on_click)
+        self.canvas.bind("<B1-Motion>", self._on_drag)
+        self.canvas.bind("<Button-3>", self._on_right_click)
 
-        # Right Panel
-        panel = tk.Frame(body, bg=BG_PANEL, width=220, padx=12, pady=10)
-        panel.pack(side=tk.LEFT, fill=tk.Y, padx=(10, 0))
+        # Control Panel
+        panel = tk.Frame(container, bg=BG_PANEL, width=240, padx=15, pady=12)
+        panel.pack(side=tk.LEFT, fill=tk.Y, padx=(15, 0))
         panel.pack_propagate(False)
         self._build_panel(panel)
 
     def _build_panel(self, panel):
-        def section(text):
-            tk.Frame(panel, height=1, bg=BORDER_CLR).pack(fill=tk.X, pady=(12,4))
-            tk.Label(panel, text=text, font=FONT_SMALL,
-                     fg="#475569", bg=BG_PANEL).pack(anchor="w")
+        def separator():
+            tk.Frame(panel, height=1, bg=BORDER).pack(fill=tk.X, pady=(10, 6))
 
-        def btn(parent, text, cmd, fg=BG_DARK, bg=ACCENT, pady=3):
-            b = tk.Button(parent, text=text, command=cmd,
-                          font=FONT_MONO, fg=fg, bg=bg,
-                          relief=tk.FLAT, cursor="hand2",
-                          activebackground=bg, activeforeground=fg,
-                          padx=6, pady=pady)
-            b.pack(fill=tk.X, pady=2)
-            return b
+        def make_button(text, cmd, bg_color, fg_color="white"):
+            btn = tk.Button(panel, text=text, command=cmd,
+                            font=FONT_NORMAL, bg=bg_color, fg=fg_color,
+                            relief=tk.FLAT, cursor="hand2",
+                            activebackground=bg_color, activeforeground=fg_color,
+                            padx=8, pady=6)
+            btn.pack(fill=tk.X, pady=3)
+            return btn
 
-        # Title
-        tk.Label(panel, text="PATHFINDER", font=FONT_TITLE,
-                 fg=ACCENT, bg=BG_PANEL).pack(pady=(0,2))
-
-        # Algorithm selector
-        section("── ALGORITHM ──────────────────")
+        # Algorithm selection
+        tk.Label(panel, text="ALGORITHM", font=FONT_NORMAL,
+                 fg=TXT_DIM, bg=BG_PANEL).pack(anchor="w", pady=(0, 4))
+        
         self.algo_var = tk.StringVar(value="BFS")
-        alg_names = ["BFS","DFS","UCS","DLS","IDDFS","Bidirectional"]
-        alg_colors = {"BFS":"#1D4ED8","DFS":"#6D28D9","UCS":"#065F46",
-                      "DLS":"#92400E","IDDFS":"#7F1D1D","Bidirectional":"#0E7490"}
+        algorithms = ["BFS", "DFS", "UCS", "DLS", "IDDFS", "Bidirectional"]
+        algo_colors = {
+            "BFS": "#1E88E5", "DFS": "#7B1FA2", "UCS": "#00897B",
+            "DLS": "#E65100", "IDDFS": "#C62828", "Bidirectional": "#00695C"
+        }
 
-        self.alg_btns = {}
-        for name in alg_names:
-            c = alg_colors[name]
-            b = tk.Button(panel, text=name,
-                          command=lambda n=name: self._select_algo(n),
-                          font=FONT_MONO, fg="white", bg=c,
-                          relief=tk.FLAT, cursor="hand2",
-                          activebackground=c, activeforeground="white",
-                          padx=6, pady=4)
-            b.pack(fill=tk.X, pady=1)
-            self.alg_btns[name] = b
-        self._select_algo("BFS")
+        self.algo_buttons = {}
+        for algo in algorithms:
+            btn = tk.Button(panel, text=algo,
+                            command=lambda a=algo: self._select_algorithm(a),
+                            font=FONT_SMALL, bg=algo_colors[algo], fg="white",
+                            relief=tk.FLAT, cursor="hand2",
+                            activebackground=algo_colors[algo], activeforeground="white",
+                            padx=6, pady=5)
+            btn.pack(fill=tk.X, pady=2)
+            self.algo_buttons[algo] = btn
+        self._select_algorithm("BFS")
 
-        # Mode buttons
-        section("── EDIT MODE ──────────────────")
-        mode_f = tk.Frame(panel, bg=BG_PANEL)
-        mode_f.pack(fill=tk.X)
-        self.mode_btns = {}
-        modes = [("Wall","#1E3A5F"),("Start","#065F46"),("Target","#7F1D1D")]
-        for m, c in modes:
-            b = tk.Button(mode_f, text=m,
-                          command=lambda x=m: self._set_mode(x),
-                          font=FONT_SMALL, fg="white", bg=c,
-                          relief=tk.FLAT, cursor="hand2",
-                          activebackground=c, width=7)
-            b.pack(side=tk.LEFT, padx=1, pady=2)
-            self.mode_btns[m] = b
+        separator()
+
+        # Mode selection
+        tk.Label(panel, text="EDIT MODE", font=FONT_NORMAL,
+                 fg=TXT_DIM, bg=BG_PANEL).pack(anchor="w", pady=(0, 4))
+        
+        mode_frame = tk.Frame(panel, bg=BG_PANEL)
+        mode_frame.pack(fill=tk.X)
+        
+        self.mode_buttons = {}
+        modes = [("Wall", "#E63946"), ("Start", "#06FFA5"), ("Target", "#FFBE0B")]
+        for mode_name, color in modes:
+            btn = tk.Button(mode_frame, text=mode_name,
+                            command=lambda m=mode_name: self._set_mode(m),
+                            font=FONT_SMALL, bg=color, fg=BG_MAIN,
+                            relief=tk.FLAT, cursor="hand2",
+                            activebackground=color, activeforeground=BG_MAIN,
+                            width=8, pady=4)
+            btn.pack(side=tk.LEFT, padx=2)
+            self.mode_buttons[mode_name] = btn
         self._set_mode("Wall")
 
-        # Dynamic obstacles toggle
-        section("── OPTIONS ─────────────────────")
-        self.dyn_var = tk.BooleanVar(value=True)
-        tk.Checkbutton(panel, text=" Dynamic Obstacles",
-                       variable=self.dyn_var,
-                       font=FONT_SMALL, fg=ACCENT2, bg=BG_PANEL,
-                       selectcolor=BG_DARK, activebackground=BG_PANEL,
-                       activeforeground=ACCENT2).pack(anchor="w")
+        separator()
 
-        # Speed slider
-        tk.Label(panel, text="Animation Speed:", font=FONT_SMALL,
-                 fg="#94A3B8", bg=BG_PANEL).pack(anchor="w", pady=(4,0))
-        self.speed_var = tk.DoubleVar(value=0.04)
-        tk.Scale(panel, from_=0.001, to=0.2, resolution=0.001,
+        # Animation speed
+        tk.Label(panel, text="ANIMATION SPEED", font=FONT_NORMAL,
+                 fg=TXT_DIM, bg=BG_PANEL).pack(anchor="w", pady=(0, 4))
+        self.speed_var = tk.DoubleVar(value=0.05)
+        tk.Scale(panel, from_=0.01, to=0.2, resolution=0.01,
                  orient=tk.HORIZONTAL, variable=self.speed_var,
-                 bg=BG_PANEL, fg=ACCENT, troughcolor=BORDER_CLR,
+                 bg=BG_PANEL, fg=ACCENT, troughcolor=BORDER,
                  highlightthickness=0, sliderrelief=tk.FLAT,
-                 length=196).pack(fill=tk.X)
+                 length=210).pack(fill=tk.X)
 
-        # Run / control buttons
-        section("── CONTROLS ────────────────────")
-        self.run_btn = btn(panel, "▶  RUN SEARCH", self._start_search,
-                           fg="white", bg="#1D4ED8", pady=6)
-        btn(panel, "↺  RESET GRID",   self._reset_grid,  fg="white", bg="#374151")
-        btn(panel, "✕  CLEAR PATH",   self._clear_path,  fg="white", bg="#374151")
-        btn(panel, "⊞  RANDOM MAZE",  self._random_maze, fg="white", bg="#374151")
+        separator()
 
-        # Status / stats
-        section("── STATUS ──────────────────────")
-        self.status_var = tk.StringVar(value="Ready")
-        tk.Label(panel, textvariable=self.status_var,
-                 font=FONT_SMALL, fg=SUCCESS, bg=BG_PANEL,
-                 wraplength=196, justify=tk.LEFT).pack(anchor="w")
+        # Control buttons
+        tk.Label(panel, text="CONTROLS", font=FONT_NORMAL,
+                 fg=TXT_DIM, bg=BG_PANEL).pack(anchor="w", pady=(0, 4))
+        
+        self.run_button = make_button("▶  RUN ALGORITHM", self._run_search,
+                                       "#1E88E5")
+        make_button("↺  RESET GRID", self._reset_grid, "#424242")
+        make_button("✕  CLEAR VISUALIZATION", self._clear_visualization, "#424242")
+        make_button("⊞  GENERATE MAZE", self._generate_maze, "#424242")
 
-        self.steps_var = tk.StringVar(value="Steps : 0")
-        tk.Label(panel, textvariable=self.steps_var,
-                 font=FONT_SMALL, fg="#94A3B8", bg=BG_PANEL).pack(anchor="w")
+        separator()
 
-        self.dyn_var2 = tk.StringVar(value="Dyn events : 0")
-        tk.Label(panel, textvariable=self.dyn_var2,
-                 font=FONT_SMALL, fg=WARNING, bg=BG_PANEL).pack(anchor="w")
+        # Statistics
+        tk.Label(panel, text="STATISTICS", font=FONT_NORMAL,
+                 fg=TXT_DIM, bg=BG_PANEL).pack(anchor="w", pady=(0, 4))
+        
+        self.status_label = tk.Label(panel, text="Ready to start",
+                                      font=FONT_SMALL, fg=ACCENT, bg=BG_PANEL,
+                                      wraplength=210, justify=tk.LEFT)
+        self.status_label.pack(anchor="w", pady=2)
+        
+        self.explored_label = tk.Label(panel, text="Nodes explored: 0",
+                                        font=FONT_SMALL, fg=TXT_LIGHT, bg=BG_PANEL)
+        self.explored_label.pack(anchor="w", pady=2)
+
+        separator()
 
         # Legend
-        section("── LEGEND ──────────────────────")
-        legend = [
-            (CLR_START,   TXT_START,   "Start"),
-            (CLR_TARGET,  TXT_TARGET,  "Target"),
-            (CLR_WALL,    TXT_WALL,    "Wall"),
-            (CLR_DYN,     "#FCA16C",   "Dynamic"),
-            (CLR_FRONT,   TXT_FRONT,   "Frontier"),
-            (CLR_EXPLORE, TXT_EXPLORE, "Explored"),
-            (CLR_PATH,    TXT_PATH,    "Path"),
+        tk.Label(panel, text="LEGEND", font=FONT_NORMAL,
+                 fg=TXT_DIM, bg=BG_PANEL).pack(anchor="w", pady=(0, 4))
+        
+        legend_items = [
+            (CLR_START, "Start Point (S)"),
+            (CLR_TARGET, "Target Point (T)"),
+            (CLR_WALL, "Wall"),
+            (CLR_FRONT, "Frontier (Queue)"),
+            (CLR_EXPLORE, "Explored"),
+            (CLR_PATH, "Final Path"),
         ]
-        for bg, fg, label in legend:
+        for color, label in legend_items:
             row = tk.Frame(panel, bg=BG_PANEL)
-            row.pack(fill=tk.X, pady=1)
-            tk.Canvas(row, width=16, height=16, bg=bg,
-                      highlightthickness=1,
-                      highlightbackground=BORDER_CLR).pack(side=tk.LEFT, padx=(0,6))
+            row.pack(fill=tk.X, pady=2)
+            tk.Canvas(row, width=18, height=18, bg=color,
+                      highlightthickness=1, highlightbackground=BORDER).pack(side=tk.LEFT, padx=(0, 8))
             tk.Label(row, text=label, font=FONT_SMALL,
-                     fg="#94A3B8", bg=BG_PANEL).pack(side=tk.LEFT)
+                     fg=TXT_LIGHT, bg=BG_PANEL).pack(side=tk.LEFT)
 
     # ══════════════════════════════════════════════════════
     #  GRID DRAWING
     # ══════════════════════════════════════════════════════
     def _draw_grid(self):
         self.canvas.delete("all")
-        self.rects  = {}
-        self.labels = {}
+        self.cells.clear()
+        self.labels.clear()
+        
         for r in range(GRID_SIZE):
             for c in range(GRID_SIZE):
                 x1 = c * CELL
                 y1 = r * CELL
-                x2 = x1 + CELL - 1
-                y2 = y1 + CELL - 1
-                rect = self.canvas.create_rectangle(
+                x2 = x1 + CELL
+                y2 = y1 + CELL
+                
+                cell = self.canvas.create_rectangle(
                     x1, y1, x2, y2,
-                    fill=BG_CELL, outline=BORDER_CLR, width=1)
-                lbl = self.canvas.create_text(
+                    fill=BG_CELL, outline=BORDER, width=1
+                )
+                label = self.canvas.create_text(
                     x1 + CELL//2, y1 + CELL//2,
-                    text="", font=FONT_MONO, fill=TXT_EMPTY)
-                self.rects[(r,c)]  = rect
-                self.labels[(r,c)] = lbl
+                    text="", font=FONT_NORMAL, fill=TXT_LIGHT
+                )
+                self.cells[(r, c)] = cell
+                self.labels[(r, c)] = label
 
-    def _place_defaults(self):
-        """Set a default start and target."""
-        self._set_start(GRID_SIZE-2, 1)
-        self._set_target(1, GRID_SIZE-2)
-
-    # ══════════════════════════════════════════════════════
-    #  VISUAL UPDATE HELPERS
-    # ══════════════════════════════════════════════════════
-    def _paint(self, r, c, bg, text="", fg=TXT_EMPTY):
-        self.canvas.itemconfig(self.rects[(r,c)],  fill=bg, outline=BORDER_CLR)
-        self.canvas.itemconfig(self.labels[(r,c)], text=text, fill=fg)
-
-    def _set_start(self, r, c):
-        if self.start_pos:
-            pr, pc = self.start_pos
-            self.grid_data[pr][pc] = 0
-            self._paint(pr, pc, BG_CELL)
-        self.start_pos = (r, c)
-        self._paint(r, c, CLR_START, "S", TXT_START)
-
-    def _set_target(self, r, c):
-        if self.target_pos:
-            pr, pc = self.target_pos
-            self.grid_data[pr][pc] = 0
-            self._paint(pr, pc, BG_CELL)
-        self.target_pos = (r, c)
-        self._paint(r, c, CLR_TARGET, "T", TXT_TARGET)
-
-    def _refresh_cell(self, r, c):
-        """Repaint a cell from grid_data."""
-        v = self.grid_data[r][c]
-        if   (r,c) == self.start_pos:  self._paint(r,c, CLR_START,   "S", TXT_START)
-        elif (r,c) == self.target_pos: self._paint(r,c, CLR_TARGET,  "T", TXT_TARGET)
-        elif v == -1:                  self._paint(r,c, CLR_WALL,    "-1", TXT_WALL)
-        elif v == -2:                  self._paint(r,c, CLR_DYN,     "D",  "#FCA16C")
-        else:                          self._paint(r,c, BG_CELL,     "",   TXT_EMPTY)
+    def _set_defaults(self):
+        """Set default start and target positions"""
+        self._place_start(GRID_SIZE-2, 1)
+        self._place_target(1, GRID_SIZE-2)
 
     # ══════════════════════════════════════════════════════
-    #  INPUT HANDLERS
+    #  CELL VISUALIZATION
     # ══════════════════════════════════════════════════════
-    def _cell_at(self, event):
-        c = event.x // CELL
-        r = event.y // CELL
-        if 0 <= r < GRID_SIZE and 0 <= c < GRID_SIZE:
-            return r, c
+    def _paint_cell(self, row, col, color, text=""):
+        self.canvas.itemconfig(self.cells[(row, col)], fill=color)
+        self.canvas.itemconfig(self.labels[(row, col)], text=text)
+
+    def _place_start(self, row, col):
+        if self.start:
+            pr, pc = self.start
+            self.grid[pr][pc] = 0
+            self._paint_cell(pr, pc, BG_CELL)
+        self.start = (row, col)
+        self._paint_cell(row, col, CLR_START, "S")
+
+    def _place_target(self, row, col):
+        if self.target:
+            pr, pc = self.target
+            self.grid[pr][pc] = 0
+            self._paint_cell(pr, pc, BG_CELL)
+        self.target = (row, col)
+        self._paint_cell(row, col, CLR_TARGET, "T")
+
+    def _refresh_cell(self, row, col):
+        """Refresh cell based on grid state"""
+        pos = (row, col)
+        if pos == self.start:
+            self._paint_cell(row, col, CLR_START, "S")
+        elif pos == self.target:
+            self._paint_cell(row, col, CLR_TARGET, "T")
+        elif self.grid[row][col] == 1:
+            self._paint_cell(row, col, CLR_WALL, "█")
+        else:
+            self._paint_cell(row, col, BG_CELL, "")
+
+    # ══════════════════════════════════════════════════════
+    #  USER INTERACTIONS
+    # ══════════════════════════════════════════════════════
+    def _get_cell_at(self, event):
+        col = event.x // CELL
+        row = event.y // CELL
+        if 0 <= row < GRID_SIZE and 0 <= col < GRID_SIZE:
+            return row, col
         return None, None
 
     def _on_click(self, event):
         if self.running: return
-        r, c = self._cell_at(event)
-        if r is not None: self._handle_click(r, c)
+        row, col = self._get_cell_at(event)
+        if row is not None:
+            self._handle_click(row, col)
 
     def _on_drag(self, event):
         if self.running: return
-        r, c = self._cell_at(event)
-        if r is not None and self.mode == "Wall": self._handle_click(r, c)
+        row, col = self._get_cell_at(event)
+        if row is not None and self.mode == "Wall":
+            self._handle_click(row, col)
 
-    def _on_rclick(self, event):
-        """Right click = erase wall."""
+    def _on_right_click(self, event):
         if self.running: return
-        r, c = self._cell_at(event)
-        if r is not None and (r,c) not in (self.start_pos, self.target_pos):
-            self.grid_data[r][c] = 0
-            self._paint(r, c, BG_CELL)
+        row, col = self._get_cell_at(event)
+        if row is not None and (row, col) not in (self.start, self.target):
+            self.grid[row][col] = 0
+            self._paint_cell(row, col, BG_CELL)
 
-    def _on_rdrag(self, event):
-        self._on_rclick(event)
-
-    def _handle_click(self, r, c):
-        if   self.mode == "Start":  self._set_start(r, c)
-        elif self.mode == "Target": self._set_target(r, c)
+    def _handle_click(self, row, col):
+        if self.mode == "Start":
+            self._place_start(row, col)
+        elif self.mode == "Target":
+            self._place_target(row, col)
         elif self.mode == "Wall":
-            if (r,c) in (self.start_pos, self.target_pos): return
-            if self.grid_data[r][c] == -1:
-                self.grid_data[r][c] = 0
-                self._paint(r, c, BG_CELL)
+            if (row, col) in (self.start, self.target): return
+            if self.grid[row][col] == 1:
+                self.grid[row][col] = 0
+                self._paint_cell(row, col, BG_CELL)
             else:
-                self.grid_data[r][c] = -1
-                self._paint(r, c, CLR_WALL, "-1", TXT_WALL)
+                self.grid[row][col] = 1
+                self._paint_cell(row, col, CLR_WALL, "█")
 
     # ══════════════════════════════════════════════════════
-    #  MODE / ALGO SELECTION
+    #  MODE & ALGORITHM SELECTION
     # ══════════════════════════════════════════════════════
     def _set_mode(self, mode):
         self.mode = mode
-        highlight = {"Wall":"#1E3A5F","Start":"#065F46","Target":"#7F1D1D"}
-        for m, b in self.mode_btns.items():
-            b.config(relief=tk.SUNKEN if m==mode else tk.FLAT)
+        for m, btn in self.mode_buttons.items():
+            btn.config(relief=tk.SUNKEN if m == mode else tk.FLAT)
 
-    def _select_algo(self, name):
-        self.algo_var = name
-        for n, b in self.alg_btns.items():
-            b.config(relief=tk.SUNKEN if n==name else tk.FLAT)
-        if hasattr(self, "status_var"):
-            self.status_var.set(f"Algorithm: {name}")
+    def _select_algorithm(self, algo):
+        self.algo_var.set(algo)
+        for a, btn in self.algo_buttons.items():
+            btn.config(relief=tk.SUNKEN if a == algo else tk.FLAT)
+        if hasattr(self, 'status_label'):
+            self.status_label.config(text=f"Selected: {algo}")
 
     # ══════════════════════════════════════════════════════
-    #  GRID UTILITIES
+    #  GRID OPERATIONS
     # ══════════════════════════════════════════════════════
     def _reset_grid(self):
         self.running = False
-        self.grid_data = [[0]*GRID_SIZE for _ in range(GRID_SIZE)]
-        self.start_pos  = None
-        self.target_pos = None
-        self.step_count = 0
-        self.dyn_count  = 0
+        self.grid = [[0]*GRID_SIZE for _ in range(GRID_SIZE)]
+        self.start = None
+        self.target = None
+        self.explored_count = 0
         self._draw_grid()
-        self._place_defaults()
-        self.status_var.set("Grid Reset")
-        self.steps_var.set("Steps : 0")
-        self.dyn_var2.set("Dyn events : 0")
+        self._set_defaults()
+        self.status_label.config(text="Grid reset")
+        self.explored_label.config(text="Nodes explored: 0")
 
-    def _clear_path(self):
-        self.step_count = 0
-        self.steps_var.set("Steps : 0")
+    def _clear_visualization(self):
+        self.explored_count = 0
+        self.explored_label.config(text="Nodes explored: 0")
         for r in range(GRID_SIZE):
             for c in range(GRID_SIZE):
-                if self.grid_data[r][c] in (-1,-2): continue
-                self._refresh_cell(r, c)
+                if self.grid[r][c] != 1:
+                    self._refresh_cell(r, c)
 
-    def _random_maze(self):
+    def _generate_maze(self):
         if self.running: return
-        self.grid_data = [[0]*GRID_SIZE for _ in range(GRID_SIZE)]
+        self.grid = [[0]*GRID_SIZE for _ in range(GRID_SIZE)]
         self._draw_grid()
-        self._place_defaults()
+        self._set_defaults()
+        
         for r in range(GRID_SIZE):
             for c in range(GRID_SIZE):
-                if (r,c) in (self.start_pos, self.target_pos): continue
-                if random.random() < 0.28:
-                    self.grid_data[r][c] = -1
-                    self._paint(r, c, CLR_WALL, "-1", TXT_WALL)
-        self.status_var.set("New maze generated")
+                if (r, c) in (self.start, self.target): continue
+                if random.random() < 0.25:
+                    self.grid[r][c] = 1
+                    self._paint_cell(r, c, CLR_WALL, "█")
+        self.status_label.config(text="Maze generated")
 
     # ══════════════════════════════════════════════════════
-    #  NEIGHBOUR LOGIC
+    #  NEIGHBOR GENERATION
     # ══════════════════════════════════════════════════════
-    def _neighbors(self, node, cost_fn=None):
-        result = []
+    def _get_neighbors(self, node, use_cost=False):
+        neighbors = []
         for dr, dc in MOVES:
-            nr, nc = node.r+dr, node.c+dc
+            nr, nc = node.row + dr, node.col + dc
             if 0 <= nr < GRID_SIZE and 0 <= nc < GRID_SIZE:
-                if self.grid_data[nr][nc] not in (-1, -2):
-                    c = (1.4 if dr!=0 and dc!=0 else 1.0) if cost_fn else 1
-                    result.append(Node(nr, nc, node,
-                                       node.cost+c, node.depth+1))
-        return result
+                if self.grid[nr][nc] != 1:
+                    cost_add = 1.414 if (dr != 0 and dc != 0) else 1.0
+                    cost = node.cost + (cost_add if use_cost else 1)
+                    neighbors.append(Node(nr, nc, node, cost, node.depth + 1))
+        return neighbors
 
     # ══════════════════════════════════════════════════════
-    #  ANIMATION STEP
+    #  VISUALIZATION STEP
     # ══════════════════════════════════════════════════════
-    def _step(self, node, frontier=False):
+    def _visualize_step(self, node, is_frontier=False):
         if not self.running: return
-        r, c = node.r, node.c
-        if (r,c) in (self.start_pos, self.target_pos): return
+        row, col = node.pos()
+        if (row, col) in (self.start, self.target): return
 
-        self.step_count += 1
-        self.steps_var.set(f"Steps : {self.step_count}")
+        self.explored_count += 1
+        self.explored_label.config(text=f"Nodes explored: {self.explored_count}")
 
-        if frontier:
-            self._paint(r, c, CLR_FRONT, "·", TXT_FRONT)
+        if is_frontier:
+            self._paint_cell(row, col, CLR_FRONT, "·")
         else:
-            self._paint(r, c, CLR_EXPLORE,
-                        str(self.step_count % 100), TXT_EXPLORE)
-
-        # Dynamic obstacle
-        if self.dyn_var.get() and random.random() < DYN_PROB:
-            self._spawn_dynamic()
+            self._paint_cell(row, col, CLR_EXPLORE, "✓")
 
         self.root.update()
         time.sleep(self.speed_var.get())
 
-    def _spawn_dynamic(self):
-        empties = [(r,c) for r in range(GRID_SIZE)
-                         for c in range(GRID_SIZE)
-                         if self.grid_data[r][c]==0
-                         and (r,c) not in (self.start_pos, self.target_pos)]
-        if not empties: return
-        r, c = random.choice(empties)
-        self.grid_data[r][c] = -2
-        self._paint(r, c, CLR_DYN, "D", "#FCA16C")
-        self.dyn_count += 1
-        self.dyn_var2.set(f"Dyn events : {self.dyn_count}")
-
     # ══════════════════════════════════════════════════════
-    #  PATH DRAWING
+    #  PATH RECONSTRUCTION
     # ══════════════════════════════════════════════════════
     def _draw_path(self, node):
         path = []
-        curr = node
-        while curr:
-            path.append((curr.r, curr.c))
-            curr = curr.parent
+        current = node
+        while current:
+            path.append(current.pos())
+            current = current.parent
         path.reverse()
-        for i, (r,c) in enumerate(path):
-            if (r,c) in (self.start_pos, self.target_pos): continue
-            self._paint(r, c, CLR_PATH, str(i), TXT_PATH)
-        self.root.update()
+
+        for row, col in path:
+            if (row, col) not in (self.start, self.target):
+                self._paint_cell(row, col, CLR_PATH, "◆")
+                self.root.update()
+                time.sleep(0.02)
         return len(path)
 
-    def _draw_bipath(self, fwd_node, bwd_node):
-        """Draw merged bidirectional path."""
-        path_f = []
-        curr = fwd_node
-        while curr:
-            path_f.append((curr.r, curr.c))
-            curr = curr.parent
-        path_f.reverse()
+    def _draw_bidirectional_path(self, fwd_node, bwd_node):
+        # Forward path
+        fwd_path = []
+        current = fwd_node
+        while current:
+            fwd_path.append(current.pos())
+            current = current.parent
+        fwd_path.reverse()
 
-        path_b = []
-        curr = bwd_node.parent if bwd_node.parent else None
-        while curr:
-            path_b.append((curr.r, curr.c))
-            curr = curr.parent
+        # Backward path
+        bwd_path = []
+        current = bwd_node.parent if bwd_node.parent else None
+        while current:
+            bwd_path.append(current.pos())
+            current = current.parent
 
-        full = path_f + path_b
-        for i, (r,c) in enumerate(full):
-            if (r,c) in (self.start_pos, self.target_pos): continue
-            self._paint(r, c, CLR_PATH, str(i), TXT_PATH)
-        self.root.update()
-        return len(full)
+        full_path = fwd_path + bwd_path
+        for row, col in full_path:
+            if (row, col) not in (self.start, self.target):
+                self._paint_cell(row, col, CLR_PATH, "◆")
+                self.root.update()
+                time.sleep(0.02)
+        return len(full_path)
 
     # ══════════════════════════════════════════════════════
-    #  START SEARCH
+    #  RUN SEARCH
     # ══════════════════════════════════════════════════════
-    def _start_search(self):
-        if not self.start_pos or not self.target_pos:
-            messagebox.showerror("Error",
-                "Please place Start (S) and Target (T) first!")
+    def _run_search(self):
+        if not self.start or not self.target:
+            messagebox.showerror("Error", "Please place Start and Target points!")
             return
-        self._clear_path()
-        self.running    = True
-        self.step_count = 0
-        self.dyn_count  = 0
-        self.run_btn.config(text="⏹  RUNNING…", bg=DANGER)
+
+        self._clear_visualization()
+        self.running = True
+        self.explored_count = 0
+        self.run_button.config(text="⏹  RUNNING...", bg="#C62828")
         self.root.update()
 
-        algo = self.algo_var
+        algo = self.algo_var.get()
         result = None
-        depth  = None
+        depth_limit = None
 
         try:
-            if   algo == "BFS":           result = self._bfs()
-            elif algo == "DFS":           result = self._dfs()
-            elif algo == "UCS":           result = self._ucs()
-            elif algo == "DLS":           result = self._dls(DLS_LIMIT)
-            elif algo == "IDDFS":         depth, result = self._iddfs()
-            elif algo == "Bidirectional": result = self._bidirectional()
+            if algo == "BFS":
+                result = self._bfs()
+            elif algo == "DFS":
+                result = self._dfs()
+            elif algo == "UCS":
+                result = self._ucs()
+            elif algo == "DLS":
+                result = self._dls(DLS_LIMIT)
+            elif algo == "IDDFS":
+                depth_limit, result = self._iddfs()
+            elif algo == "Bidirectional":
+                result = self._bidirectional()
         except Exception as e:
-            self.status_var.set(f"Error: {e}")
+            self.status_label.config(text=f"Error: {str(e)}")
 
         self.running = False
-        self.run_btn.config(text="▶  RUN SEARCH", bg="#1D4ED8")
+        self.run_button.config(text="▶  RUN ALGORITHM", bg="#1E88E5")
 
         if result:
             if algo == "Bidirectional" and isinstance(result, tuple):
-                plen = self._draw_bipath(result[0], result[1])
+                path_len = self._draw_bidirectional_path(result[0], result[1])
             else:
-                plen = self._draw_path(result)
-            msg = f"✓ Found!  Path={plen}"
-            if depth is not None: msg += f"  Depth={depth}"
-            self.status_var.set(msg)
-        elif self.running is False:
-            self.status_var.set("✗ No path found")
+                path_len = self._draw_path(result)
+            
+            msg = f"✓ Path found! Length: {path_len}"
+            if depth_limit: msg += f" (Depth: {depth_limit})"
+            self.status_label.config(text=msg, fg="#06FFA5")
+        else:
+            self.status_label.config(text="✗ No path found", fg="#E63946")
 
     # ══════════════════════════════════════════════════════
-    #  ALGORITHM 1 — BFS
+    #  ALGORITHM 1: BFS
     # ══════════════════════════════════════════════════════
     def _bfs(self):
-        start = Node(*self.start_pos)
-        queue = [start]
-        visited = {self.start_pos: start}
+        start_node = Node(*self.start)
+        queue = [start_node]
+        visited = {self.start: start_node}
 
         while queue and self.running:
-            curr = queue.pop(0)          # FIFO
-            if curr.pos() == self.target_pos:
-                return curr
-            self._step(curr)
-            for nb in self._neighbors(curr):
-                if nb.pos() not in visited:
-                    visited[nb.pos()] = nb
-                    queue.append(nb)
+            current = queue.pop(0)
+            if current.pos() == self.target:
+                return current
+            
+            self._visualize_step(current, is_frontier=False)
+            
+            for neighbor in self._get_neighbors(current):
+                if neighbor.pos() not in visited:
+                    visited[neighbor.pos()] = neighbor
+                    queue.append(neighbor)
+                    self._visualize_step(neighbor, is_frontier=True)
         return None
 
     # ══════════════════════════════════════════════════════
-    #  ALGORITHM 2 — DFS
+    #  ALGORITHM 2: DFS
     # ══════════════════════════════════════════════════════
     def _dfs(self):
-        start = Node(*self.start_pos)
-        stack = [start]
+        start_node = Node(*self.start)
+        stack = [start_node]
         visited = set()
 
         while stack and self.running:
-            curr = stack.pop()           # LIFO
-            if curr.pos() in visited: continue
-            visited.add(curr.pos())
-            if curr.pos() == self.target_pos:
-                return curr
-            self._step(curr)
-            for nb in reversed(self._neighbors(curr)):
-                if nb.pos() not in visited:
-                    stack.append(nb)
+            current = stack.pop()
+            if current.pos() in visited:
+                continue
+            
+            visited.add(current.pos())
+            if current.pos() == self.target:
+                return current
+            
+            self._visualize_step(current, is_frontier=False)
+            
+            for neighbor in reversed(self._get_neighbors(current)):
+                if neighbor.pos() not in visited:
+                    stack.append(neighbor)
+                    self._visualize_step(neighbor, is_frontier=True)
         return None
 
     # ══════════════════════════════════════════════════════
-    #  ALGORITHM 3 — UCS
+    #  ALGORITHM 3: UCS
     # ══════════════════════════════════════════════════════
     def _ucs(self):
-        start = Node(*self.start_pos, cost=0)
-        pq = [(0, start)]
-        best = {self.start_pos: 0}
+        start_node = Node(*self.start, cost=0)
+        pq = [(0, start_node)]
+        best_cost = {self.start: 0}
 
         while pq and self.running:
-            cost, curr = heapq.heappop(pq)
-            if curr.pos() == self.target_pos:
-                return curr
-            if cost > best.get(curr.pos(), float('inf')):
+            cost, current = heapq.heappop(pq)
+            if current.pos() == self.target:
+                return current
+            
+            if cost > best_cost.get(current.pos(), float('inf')):
                 continue
-            self._step(curr)
-            for nb in self._neighbors(curr, cost_fn=True):
-                if nb.cost < best.get(nb.pos(), float('inf')):
-                    best[nb.pos()] = nb.cost
-                    heapq.heappush(pq, (nb.cost, nb))
+            
+            self._visualize_step(current, is_frontier=False)
+            
+            for neighbor in self._get_neighbors(current, use_cost=True):
+                if neighbor.cost < best_cost.get(neighbor.pos(), float('inf')):
+                    best_cost[neighbor.pos()] = neighbor.cost
+                    heapq.heappush(pq, (neighbor.cost, neighbor))
+                    self._visualize_step(neighbor, is_frontier=True)
         return None
 
     # ══════════════════════════════════════════════════════
-    #  ALGORITHM 4 — DLS  (iterative stack, not recursive)
+    #  ALGORITHM 4: DLS
     # ══════════════════════════════════════════════════════
-    def _dls(self, limit):
-        start = Node(*self.start_pos)
-        stack = [start]
+    def _dls(self, depth_limit):
+        start_node = Node(*self.start)
+        stack = [start_node]
         visited = set()
 
         while stack and self.running:
-            curr = stack.pop()
-            if curr.pos() in visited: continue
-            visited.add(curr.pos())
-            if curr.pos() == self.target_pos:
-                return curr
-            self._step(curr)
-            if curr.depth < limit:
-                for nb in reversed(self._neighbors(curr)):
-                    if nb.pos() not in visited:
-                        stack.append(nb)
+            current = stack.pop()
+            if current.pos() in visited:
+                continue
+            
+            visited.add(current.pos())
+            if current.pos() == self.target:
+                return current
+            
+            self._visualize_step(current, is_frontier=False)
+            
+            if current.depth < depth_limit:
+                for neighbor in reversed(self._get_neighbors(current)):
+                    if neighbor.pos() not in visited:
+                        stack.append(neighbor)
+                        self._visualize_step(neighbor, is_frontier=True)
         return None
 
     # ══════════════════════════════════════════════════════
-    #  ALGORITHM 5 — IDDFS
+    #  ALGORITHM 5: IDDFS
     # ══════════════════════════════════════════════════════
     def _iddfs(self):
-        for limit in range(1, GRID_SIZE*GRID_SIZE+1):
-            self.status_var.set(f"IDDFS — depth limit: {limit}")
-            self._clear_path()
+        for limit in range(1, GRID_SIZE * GRID_SIZE):
+            self.status_label.config(text=f"IDDFS - Depth limit: {limit}")
+            self._clear_visualization()
             result = self._dls(limit)
             if result:
                 return limit, result
@@ -652,42 +651,53 @@ class PathfinderApp:
         return None, None
 
     # ══════════════════════════════════════════════════════
-    #  ALGORITHM 6 — BIDIRECTIONAL BFS
+    #  ALGORITHM 6: BIDIRECTIONAL BFS
     # ══════════════════════════════════════════════════════
     def _bidirectional(self):
-        s = Node(*self.start_pos)
-        t = Node(*self.target_pos)
-        fq = [s];  fvis = {self.start_pos:  s}
-        bq = [t];  bvis = {self.target_pos: t}
+        start_node = Node(*self.start)
+        target_node = Node(*self.target)
+        
+        fwd_queue = [start_node]
+        bwd_queue = [target_node]
+        fwd_visited = {self.start: start_node}
+        bwd_visited = {self.target: target_node}
 
-        while (fq or bq) and self.running:
-            # Forward step
-            if fq:
-                curr = fq.pop(0)
-                self._step(curr)
-                if curr.pos() in bvis:
-                    return (curr, bvis[curr.pos()])
-                for nb in self._neighbors(curr):
-                    if nb.pos() not in fvis:
-                        fvis[nb.pos()] = nb
-                        fq.append(nb)
-            # Backward step
-            if bq:
-                curr = bq.pop(0)
-                self._step(curr)
-                if curr.pos() in fvis:
-                    return (fvis[curr.pos()], curr)
-                for nb in self._neighbors(curr):
-                    if nb.pos() not in bvis:
-                        bvis[nb.pos()] = nb
-                        bq.append(nb)
+        while (fwd_queue or bwd_queue) and self.running:
+            # Forward search
+            if fwd_queue:
+                current = fwd_queue.pop(0)
+                self._visualize_step(current, is_frontier=False)
+                
+                if current.pos() in bwd_visited:
+                    return (current, bwd_visited[current.pos()])
+                
+                for neighbor in self._get_neighbors(current):
+                    if neighbor.pos() not in fwd_visited:
+                        fwd_visited[neighbor.pos()] = neighbor
+                        fwd_queue.append(neighbor)
+                        self._visualize_step(neighbor, is_frontier=True)
+
+            # Backward search
+            if bwd_queue:
+                current = bwd_queue.pop(0)
+                self._visualize_step(current, is_frontier=False)
+                
+                if current.pos() in fwd_visited:
+                    return (fwd_visited[current.pos()], current)
+                
+                for neighbor in self._get_neighbors(current):
+                    if neighbor.pos() not in bwd_visited:
+                        bwd_visited[neighbor.pos()] = neighbor
+                        bwd_queue.append(neighbor)
+                        self._visualize_step(neighbor, is_frontier=True)
+        
         return None
 
 
 # ─────────────────────────────────────────────────────────
-#  ENTRY POINT
+#  MAIN ENTRY POINT
 # ─────────────────────────────────────────────────────────
 if __name__ == "__main__":
     root = tk.Tk()
-    app  = PathfinderApp(root)
+    app = PathfinderGUI(root)
     root.mainloop()
